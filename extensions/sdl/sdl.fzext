@@ -1,0 +1,10 @@
+; The SDL extension: windows, drawing, input and audio through SDL3.
+[configuration]
+entry_symbol = "fizzlert_sdl_init"
+compatibility_minimum = "1.1"
+
+[libraries]
+windows.x86_64 = "bin/fizzlert_sdl.dll"
+
+[dependencies]
+windows.x86_64 = ["bin/SDL3.dll"]

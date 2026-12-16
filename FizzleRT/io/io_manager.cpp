@@ -17,6 +17,16 @@ void IoManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("GetFullPath", "path"), &IoManager::get_full_path);
 }
 
+static IoManager *current_io = NULL;
+
+IoManager *IoManager::get_current() {
+	return current_io;
+}
+
+void IoManager::set_current(IoManager *p_io) {
+	current_io = p_io;
+}
+
 void IoManager::register_interface(const Ref<IoInterface> &p_interface) {
 	ERR_FAIL_COND_MSG(p_interface.is_null(), "Register: not an IoInterface.");
 	ERR_FAIL_COND_MSG(Object::cast_to<IoManager>(p_interface.ptr()) != NULL, "Cannot register IoManager");

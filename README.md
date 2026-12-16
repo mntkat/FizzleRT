@@ -1,8 +1,8 @@
 # FizzleRT
 
-A runtime for [fizzle](../fizzle) apps that runs on older versions of Windows. It is built with
-Visual C++ 2008 (C++03), uses Lua 5.1, and only needs KERNEL32.dll (subsystem 5.00, so Windows
-2000 and later). SDL 1.2 is in the tree but not wired in yet.
+A runtime for [fizzle](../fizzle) apps on Windows (x64). It is written in C++20, built with
+CMake, uses Lua 5.1 for scripts and SDL3 for windows, drawing, input and audio (as a native
+extension, see below).
 
 It has six parts:
 
@@ -22,19 +22,40 @@ It has six parts:
   `.fzx` (app) or `.fzl` (library), and those packages are run.
 - **`FizzleRT/main.cpp`**: the `FizzleRT` command line.
 
+Alongside them, `extensions/sdl` is the SDL extension and `thirdparty/SDL3` is SDL 3.4 (see
+`thirdparty/README.md`).
+
 ## Building
 
+You need Visual Studio 2022 or later (any edition, with "Desktop development with C++"), which
+brings CMake and Ninja. From an "x64 Native Tools" prompt:
+
 ```powershell
-.\build.bat test
+cmake --preset release
 ```
 
-`build.bat` finds Visual Studio 2008 itself, compiles Lua as C++ (`/TP`, so a Lua error
-unwinds C++ destructors), and writes `build\FizzleRT.exe` and `build\fizzlert_tests.exe`.
-It also builds the sample native extension (`tests\extensions\sample`) into
-`build\test_extensions` for the tests, copies the fizzle compiler (`..\fizzle\bin\fizzle.lua`) next to the exe and builds the
-core library (`lib\fizzlert`) into `build\libraries\fizzlert.fzl`. `build.bat
-debug` makes a debug build. You can also open `FizzleRT.sln` in Visual Studio 2008 and build
-it there: the project is a console app with the same sources and settings.
+```powershell
+cmake --build --preset release
+```
+
+```powershell
+ctest --preset release
+```
+
+Use the `debug` preset for a debug build. Visual Studio, VS Code and CLion can also open the
+folder directly and use `CMakePresets.json`. Everything a run needs is put in one folder,
+`build\<preset>\bin\<config>`:
+
+- `FizzleRT.exe` and `fizzlert_tests.exe`.
+- `fizzle.lua`, the fizzle compiler, copied from `..\fizzle\bin` (or set `FIZZLE_COMPILER`).
+- `libraries\fizzlert.fzl`, the core library (`lib\fizzlert`), built with FizzleRT itself.
+- `extensions\sdl`: the SDL extension and `SDL3.dll`, which FizzleRT.exe loads at startup.
+- `test_extensions`: the sample extension (`tests\extensions\sample`) for the tests.
+
+`cmake --install build\release --prefix <dir>` copies the runtime (without the tests) to `<dir>`.
+CMake options: `FIZZLERT_SDL` (build the SDL extension, on by default) and `FIZZLERT_TESTS`. Lua is
+compiled as C++, so a Lua error unwinds C++ destructors. The C runtime is linked statically, so
+nothing needs a redistributable.
 
 `tools\gen_method_bind.py` generates `core\method_bind.gen.h`, the method binds for 0 to 6
 arguments. Run it again if you change how many arguments are supported.
@@ -176,7 +197,10 @@ Godot's GDExtension. Its classes are used exactly like built-in ones: from Lua w
 C++ through `ClassDB`.
 
 **The interface** is `FizzleRT/extension/fizzlert_extension.h`, a plain C (C89) header, so an
-extension can be built with any compiler, including the Visual C++ 2008 that builds FizzleRT.
+extension can be built with any compiler, in C or C++. Its version is 1.1: 1.1 added math values
+(`variant_set_vector2i`, `variant_as_color`, ...), `engine_get_singleton`, and `io_load_bytes` /
+`io_save_bytes`, which read and write `app://` and `user://` URLs through the running app's
+IoInterfaces (or paths on disk).
 Nothing crosses it but pointers, integers and doubles: engine values (Variants) and objects
 are opaque pointers, and strings are UTF-8, copied into buffers the extension provides.
 
@@ -253,17 +277,74 @@ themselves.
 
 **Limits:**
 
+With CMake, `fizzlert_add_extension()` (`cmake/FizzleRTExtension.cmake`) builds an extension and
+installs it with its `.fzext` file:
+
+```cmake
+fizzlert_add_extension(my_ext NAME my FZEXT my.fzext SOURCES my_ext.c)
+```
+
 - An extension class must extend an engine class, not another extension class.
 - Only Windows is supported. A class name can only be registered once, so two extensions (or
   two copies of one) cannot both register the same class.
 - An extension class's objects are made by name (`ClassDB::instantiate`, as scripts do). In
   C++, `memnew(RefCounted)` always makes a plain `RefCounted`.
 
+## SDL (extensions/sdl)
+
+The SDL extension uses SDL3 to give apps a window, software drawing, input and audio. It is an
+ordinary native extension (`extensions/sdl/fizzlert_sdl.c`, in C) and needs `SDL3.dll`, which its
+`.fzext` lists as a dependency. Both are installed in `extensions\sdl`, so every app has it.
+
+- **`Image`** (RefCounted): a 32-bit picture. `Image.create(width, height)`, `Image.load(path)`
+  (BMP or PNG; `app://`, `user://` or a path on disk), `save(path)` (PNG for `.png`, else BMP),
+  `get_size`, `fill`, `fill_rect`, `set_pixel`, `get_pixel`, `draw(image, position)`
+  (alpha-blended), `draw_region` (part of a sprite sheet), `draw_scaled`, `key_out(color)` (makes
+  a color transparent) and `duplicate`.
+- **`Display`** (singleton): `open(size, title, fullscreen, resizable)`, `close`, `get_screen()`
+  (an Image to draw on), `flip()` (shows it), `poll_events()`, `set_title`, `set_fullscreen`,
+  `set_cursor_visible`, and the static `get_ticks()` and `delay(ms)`. `poll_events` emits a signal
+  for each event: `key_pressed(key, repeat)`, `key_released`, `text_entered(text)`,
+  `mouse_moved(position, relative)`, `mouse_button_pressed(button, position)`,
+  `mouse_button_released`, `mouse_wheel(delta)`, `resized(size)`, `focus_changed(focused)`,
+  `quit_requested()`, and `gamepad_connected`, `gamepad_disconnected`, `gamepad_button_pressed`,
+  `gamepad_button_released` and `gamepad_axis_moved`.
+- **`Input`** (singleton): `is_key_pressed(key)`, `is_mouse_button_pressed`,
+  `get_mouse_position`, `get_key_name`, `get_key_from_name`, `get_gamepad_count`, constants
+  (`KEY_A`, `KEY_ESCAPE`, `KEY_UP`, `MOUSE_BUTTON_LEFT`, ...; keys are SDL3 keycodes), and
+  `simulate_key`, `simulate_mouse_button`, `simulate_mouse_motion` and `simulate_quit`, which queue
+  events for the next `poll_events`.
+- **`Audio`** (singleton) and **`Sound`** (RefCounted): `Sound.load(path)` (WAV);
+  `Audio.open(frequency, channels)`, `play(sound, volume, loop)` (returns a channel, up to
+  `Audio.CHANNELS` at once), `stop`, `stop_all`, `is_playing`, `set_volume`,
+  `set_master_volume`.
+
+```lua
+local display = NativeObject.getService("Display")
+local Input = NativeObject.getService("Input")
+display:call("open", { Vector2i.new(320, 240), "Hello" })
+local screen = display:call("get_screen", {}):asReference()
+local hero = NativeObject.callStatic("Image", "load", { "app://hero.png" }):asReference()
+local running = true
+display:connect("quit_requested", function() running = false end)
+while running do
+	display:call("poll_events", {})
+	screen:call("fill", { Color.new(0.1, 0.1, 0.2, 1) })
+	screen:call("draw", { hero, Vector2i.new(100, 80) })
+	display:call("flip", {})
+	NativeObject.callStatic("Display", "delay", { 16 })
+end
+display:call("close", {})
+```
+
+Drawing is done in software on the screen image, and `flip` copies it to the window (scaled if
+the window's size differs). Set `SDL_VIDEO_DRIVER=dummy` and `SDL_AUDIO_DRIVER=dummy` to run
+without a window or sound, as the tests do.
+
 ## The core library (fizzlert)
 
 `lib\fizzlert` is FizzleRT's core library, as libsunaba's `sunaba.core` and `sunaba.io`
-are Sunaba's. It is written in fizzle, built by `build.bat` into
-`build\libraries\fizzlert.fzl` and mounted for every app and build at `fizzlert://`:
+are Sunaba's. It is written in fizzle, built by CMake into `libraries\fizzlert.fzl` and mounted for every app and build at `fizzlert://`:
 
 ```
 #import "fizzlert://FizzleRT.fz"
@@ -320,15 +401,17 @@ other `BaseObject`s):
 `tests/projects`: a Lua app, which uses `__ioManager` with a library (`hello_lib.fzl`) and
 `user://`, and a fizzle app on the core library.
 
-The native extension tests load the sample extension as an installed one
-(`build\test_extensions`). They use its classes from C++ (`ClassDB`) and from Lua
+The native extension tests load the sample extension as an installed one (`test_extensions`). They use its classes from C++ (`ClassDB`) and from Lua
 (`tests/lua/test_extension.lua`). They also run `tests/projects/hello_ext`, an app package that
 carries its own build of the sample, and check unloading and objects that outlive their
-extension. Without the DLLs, these tests are skipped.
+extension. Then they load the SDL extension with SDL's dummy drivers and run
+`tests/sdl/test_sdl.lua`: images, PNG and BMP files, the display, simulated input and audio.
+Without the DLLs, these tests are skipped.
 
 ## Not done yet
 
-- SDL 1.2: no window, input or audio yet. The bundled `SDL-1.2-main` is not built.
+- SDL: drawing is software only (no GPU renderer or shaders), images are BMP or PNG, sounds are
+  WAV, and there is no fizzle wrapper for the SDL classes yet (use `BaseObject("Image")` and so on).
 - Packages do not record the libraries they need: `"libraries"` is used at build time only,
   and running an app mounts the installed and `--lib` libraries.
 - Script classes (`NativeObject.new` with a script type other than 0) and Sunaba's other API

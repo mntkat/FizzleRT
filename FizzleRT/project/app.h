@@ -46,6 +46,7 @@ class AppHost {
 
 public:
 	AppHost() {}
+	~AppHost();
 
 	// Mounts the app, the given libraries and the installed ones, and opens the Lua runtime.
 	Error load(const String &p_app_path, const std::vector<String> &p_libraries);

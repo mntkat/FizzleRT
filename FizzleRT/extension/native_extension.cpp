@@ -3,6 +3,7 @@
 #include "../core/class_db.h"
 #include "../core/engine.h"
 #include "../core/string_utils.h"
+#include "../io/io_manager.h"
 #include "../project/fs.h"
 
 #include <string.h>
@@ -14,7 +15,7 @@
 #include <windows.h>
 #endif
 
-#define FZ_VERSION_STRING "FizzleRT 1.0.0"
+#define FZ_VERSION_STRING "FizzleRT 1.1.0"
 
 // ------------------------------------------------------------------ .fzext files
 
@@ -361,6 +362,52 @@ struct NativeExtensionInterface {
 		return _copy_out(CV(p_self)->stringify(), r_buffer, p_size);
 	}
 	static FZObjectPtr variant_as_object(FZConstVariantPtr p_self) { return CV(p_self)->as_object(); }
+	static void variant_set_vector2(FZVariantPtr p_self, FZFloat p_x, FZFloat p_y) {
+		*V(p_self) = Variant(Vector2((real_t)p_x, (real_t)p_y));
+	}
+	static void variant_set_vector2i(FZVariantPtr p_self, FZInt p_x, FZInt p_y) {
+		*V(p_self) = Variant(Vector2i((int32_t)p_x, (int32_t)p_y));
+	}
+	static void variant_set_rect2(FZVariantPtr p_self, FZFloat p_x, FZFloat p_y, FZFloat p_w, FZFloat p_h) {
+		*V(p_self) = Variant(Rect2((real_t)p_x, (real_t)p_y, (real_t)p_w, (real_t)p_h));
+	}
+	static void variant_set_rect2i(FZVariantPtr p_self, FZInt p_x, FZInt p_y, FZInt p_w, FZInt p_h) {
+		*V(p_self) = Variant(Rect2i((int32_t)p_x, (int32_t)p_y, (int32_t)p_w, (int32_t)p_h));
+	}
+	static void variant_set_color(FZVariantPtr p_self, FZFloat p_r, FZFloat p_g, FZFloat p_b, FZFloat p_a) {
+		*V(p_self) = Variant(Color((float)p_r, (float)p_g, (float)p_b, (float)p_a));
+	}
+	static void variant_as_vector2(FZConstVariantPtr p_self, FZFloat *r_x, FZFloat *r_y) {
+		Vector2 v = CV(p_self)->as_vector2();
+		*r_x = v.x;
+		*r_y = v.y;
+	}
+	static void variant_as_vector2i(FZConstVariantPtr p_self, FZInt *r_x, FZInt *r_y) {
+		Vector2i v = CV(p_self)->as_vector2i();
+		*r_x = v.x;
+		*r_y = v.y;
+	}
+	static void variant_as_rect2(FZConstVariantPtr p_self, FZFloat *r_x, FZFloat *r_y, FZFloat *r_w, FZFloat *r_h) {
+		Rect2 r = CV(p_self)->as_rect2();
+		*r_x = r.position.x;
+		*r_y = r.position.y;
+		*r_w = r.size.x;
+		*r_h = r.size.y;
+	}
+	static void variant_as_rect2i(FZConstVariantPtr p_self, FZInt *r_x, FZInt *r_y, FZInt *r_w, FZInt *r_h) {
+		Rect2i r = CV(p_self)->as_rect2i();
+		*r_x = r.position.x;
+		*r_y = r.position.y;
+		*r_w = r.size.x;
+		*r_h = r.size.y;
+	}
+	static void variant_as_color(FZConstVariantPtr p_self, FZFloat *r_r, FZFloat *r_g, FZFloat *r_b, FZFloat *r_a) {
+		Color c = CV(p_self)->as_color();
+		*r_r = c.r;
+		*r_g = c.g;
+		*r_b = c.b;
+		*r_a = c.a;
+	}
 	static FZBool variant_equals(FZConstVariantPtr p_a, FZConstVariantPtr p_b) { return *CV(p_a) == *CV(p_b) ? 1 : 0; }
 	static void variant_call(FZVariantPtr p_self, const char *p_method, const FZConstVariantPtr *p_args, FZInt p_argcount,
 			FZVariantPtr r_return, FZCallError *r_error) {
@@ -573,6 +620,30 @@ struct NativeExtensionInterface {
 	}
 	static void engine_unregister_singleton(const char *p_name) { Engine::unregister_singleton(StringName(_str(p_name))); }
 
+	static FZObjectPtr engine_get_singleton(const char *p_name) {
+		return Engine::get_singleton_object(StringName(_str(p_name)));
+	}
+
+	static bool _is_url(const String &p_path) { return p_path.find("://") != String::npos; }
+	static FZBool io_load_bytes(const char *p_url, FZVariantPtr r_bytes) {
+		String url = _str(p_url), data;
+		IoManager *io = IoManager::get_current();
+		bool ok = _is_url(url) ? (io && io->load_bytes(url, data)) : fs_read_file(url, data);
+		if (r_bytes) {
+			*V(r_bytes) = ok ? Variant(data) : Variant();
+		}
+		return ok;
+	}
+	static FZBool io_save_bytes(const char *p_url, const char *p_data, FZInt p_length) {
+		String url = _str(p_url);
+		String data = p_data && p_length > 0 ? String(p_data, (size_t)p_length) : String();
+		if (_is_url(url)) {
+			IoManager *io = IoManager::get_current();
+			return io && io->save_bytes(url, data) == OK;
+		}
+		return fs_write_file(url, data);
+	}
+
 	static FZInterfaceFunctionPtr get_proc_address(const char *p_name);
 };
 
@@ -590,6 +661,8 @@ static const InterfaceEntry interface_functions[] = {
 	FN(variant_set_object), FN(variant_set_callable), FN(variant_set_array), FN(variant_set_dictionary),
 	FN(variant_as_bool), FN(variant_as_int), FN(variant_as_float), FN(variant_as_string), FN(variant_stringify),
 	FN(variant_as_object), FN(variant_equals), FN(variant_call),
+	FN(variant_set_vector2), FN(variant_set_vector2i), FN(variant_set_rect2), FN(variant_set_rect2i), FN(variant_set_color),
+	FN(variant_as_vector2), FN(variant_as_vector2i), FN(variant_as_rect2), FN(variant_as_rect2i), FN(variant_as_color),
 	FN(array_size), FN(array_get), FN(array_set), FN(array_append),
 	FN(dictionary_size), FN(dictionary_get), FN(dictionary_set), FN(dictionary_keys),
 	FN(object_get_class_name), FN(object_is_class), FN(object_call), FN(object_get), FN(object_set), FN(object_emit_signal),
@@ -597,7 +670,8 @@ static const InterfaceEntry interface_functions[] = {
 	FN(ref_reference), FN(ref_unreference),
 	FN(classdb_instantiate), FN(classdb_register_class), FN(classdb_register_method), FN(classdb_register_property),
 	FN(classdb_register_signal), FN(classdb_register_constant), FN(classdb_unregister_class),
-	FN(engine_register_singleton), FN(engine_unregister_singleton),
+	FN(engine_register_singleton), FN(engine_unregister_singleton), FN(engine_get_singleton),
+	FN(io_load_bytes), FN(io_save_bytes),
 	{ NULL, NULL }
 };
 

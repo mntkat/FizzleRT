@@ -43,7 +43,7 @@ extern "C" {
 #endif
 
 #define FZ_EXTENSION_API_VERSION_MAJOR 1
-#define FZ_EXTENSION_API_VERSION_MINOR 0
+#define FZ_EXTENSION_API_VERSION_MINOR 1
 #define FZ_EXTENSION_API_VERSION_PATCH 0
 
 #ifdef _WIN32
@@ -222,6 +222,20 @@ typedef FZInt (*FZInterfaceVariantStringify)(FZConstVariantPtr self, char *r_buf
 /* NULL unless the variant holds a live object. */
 typedef FZObjectPtr (*FZInterfaceVariantAsObject)(FZConstVariantPtr self);
 typedef FZBool (*FZInterfaceVariantEquals)(FZConstVariantPtr a, FZConstVariantPtr b);
+
+/* Math types (since 1.1). The getters convert as the engine does: a Vector2 from a Vector2i,
+ * and so on; other types give zeros (a Color gives opaque black). */
+typedef void (*FZInterfaceVariantSetVector2)(FZVariantPtr self, FZFloat x, FZFloat y);
+typedef void (*FZInterfaceVariantSetVector2i)(FZVariantPtr self, FZInt x, FZInt y);
+typedef void (*FZInterfaceVariantSetRect2)(FZVariantPtr self, FZFloat x, FZFloat y, FZFloat width, FZFloat height);
+typedef void (*FZInterfaceVariantSetRect2i)(FZVariantPtr self, FZInt x, FZInt y, FZInt width, FZInt height);
+/* Components from 0 to 1. */
+typedef void (*FZInterfaceVariantSetColor)(FZVariantPtr self, FZFloat r, FZFloat g, FZFloat b, FZFloat a);
+typedef void (*FZInterfaceVariantAsVector2)(FZConstVariantPtr self, FZFloat *r_x, FZFloat *r_y);
+typedef void (*FZInterfaceVariantAsVector2i)(FZConstVariantPtr self, FZInt *r_x, FZInt *r_y);
+typedef void (*FZInterfaceVariantAsRect2)(FZConstVariantPtr self, FZFloat *r_x, FZFloat *r_y, FZFloat *r_width, FZFloat *r_height);
+typedef void (*FZInterfaceVariantAsRect2i)(FZConstVariantPtr self, FZInt *r_x, FZInt *r_y, FZInt *r_width, FZInt *r_height);
+typedef void (*FZInterfaceVariantAsColor)(FZConstVariantPtr self, FZFloat *r_r, FZFloat *r_g, FZFloat *r_b, FZFloat *r_a);
 /* Calls a method of the object (or Callable's target) a variant holds. */
 typedef void (*FZInterfaceVariantCall)(FZVariantPtr self, const char *method, const FZConstVariantPtr *args,
 		FZInt argument_count, FZVariantPtr r_return, FZCallError *r_error);
@@ -276,6 +290,15 @@ typedef FZBool (*FZInterfaceClassdbUnregisterClass)(FZLibraryPtr library, const 
 /* Engine singletons (services), which Lua reaches with NativeObject.getService(name). */
 typedef void (*FZInterfaceEngineRegisterSingleton)(const char *name, FZObjectPtr object);
 typedef void (*FZInterfaceEngineUnregisterSingleton)(const char *name);
+/* The singleton registered as name, or NULL (since 1.1). */
+typedef FZObjectPtr (*FZInterfaceEngineGetSingleton)(const char *name);
+
+/* Files (since 1.1). A URL such as "app://images/a.bmp" or "user://save.dat" is read through
+ * the running app's IoInterfaces; anything else is a path on disk. io_load_bytes sets r_bytes
+ * to a String holding the file's bytes (read them with variant_as_string, which copies them all,
+ * zeros included, and returns the length) and returns 1, or returns 0. */
+typedef FZBool (*FZInterfaceIoLoadBytes)(const char *url, FZVariantPtr r_bytes);
+typedef FZBool (*FZInterfaceIoSaveBytes)(const char *url, const char *data, FZInt length);
 
 #ifdef __cplusplus
 }

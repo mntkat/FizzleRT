@@ -621,6 +621,38 @@ int main(int argc, char **argv) {
 		printf("skip extension in a package (no %s)\n", pkg_dll.c_str());
 	}
 
+	// The SDL extension (extensions/sdl), with SDL's dummy drivers: no window, no sound.
+	String sdl_fzext = fs_get_exe_dir() + "/extensions/sdl/sdl.fzext";
+	if (fs_file_exists(sdl_fzext)) {
+		_putenv("SDL_VIDEO_DRIVER=dummy");
+		_putenv("SDL_AUDIO_DRIVER=dummy");
+		Ref<NativeExtension> sdl = NativeExtensionManager::load_extension(sdl_fzext);
+		CHECK(sdl.is_valid());
+		if (sdl.is_valid()) {
+			CHECK(ClassDB::class_exists("Image"));
+			CHECK(Engine::has_singleton("Display"));
+			{
+				LuaRuntime rt;
+				rt.init();
+				rt.set_global("__testOutput", tmp);
+				checks++;
+				Error err = rt.do_file(tests + "/sdl/test_sdl.lua");
+				MessageQueue::flush();
+				rt.close();
+				if (err != OK) {
+					failures++;
+					printf("FAILED lua test sdl/test_sdl.lua\n");
+				}
+			}
+			NativeExtensionManager::unload_extension(sdl);
+			CHECK(!ClassDB::class_exists("Image"));
+			CHECK(!Engine::has_singleton("Display"));
+			printf("ok   SDL extension\n");
+		}
+	} else {
+		printf("skip SDL extension (no %s)\n", sdl_fzext.c_str());
+	}
+
 	CHECK_EQ(TestNode::live, 0);
 	NativeExtensionManager::unload_all();
 	CHECK(!ClassDB::class_exists("SampleCounter"));

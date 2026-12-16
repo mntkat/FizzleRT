@@ -17,6 +17,10 @@ protected:
 public:
 	IoManager() { path_url = "ioInterfaceMulti://"; }
 
+	// The running app's IoManager (set by AppHost), which native extensions read URLs through.
+	static IoManager *get_current();
+	static void set_current(IoManager *p_io);
+
 	void register_interface(const Ref<IoInterface> &p_interface);
 	void unregister_interface(const Ref<IoInterface> &p_interface);
 	// Registers a FileSystemIo serving the folder p_path as p_path_url.

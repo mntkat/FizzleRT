@@ -1,16 +1,16 @@
-# build.bat output
+# CMake build trees (cmake --preset ...) and editor state
 /build/
+/out/
+/.vs/
+CMakeUserPresets.json
 
-# Visual Studio 2008 output and per-user files
+# Old Visual Studio 2008 output, if still lying around
 Debug/
 Release/
 *.ncb
 *.suo
 *.user
-*.obj
 *.pdb
-*.idb
-*.ilk
 
 # Packages built from projects
 tests/projects/*/bin/

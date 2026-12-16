@@ -182,9 +182,16 @@ Error AppHost::load(const String &p_app_path, const std::vector<String> &p_libra
 	}
 	runtime.set_file_reader(_reader, this);
 	runtime.bind_object("__ioManager", io.ptr());
+	IoManager::set_current(io.ptr());
 	runtime.set_global("__appName", header.name);
 	runtime.set_global("__appType", header.type);
 	return OK;
+}
+
+AppHost::~AppHost() {
+	if (io.is_valid() && IoManager::get_current() == io.ptr()) {
+		IoManager::set_current(NULL);
+	}
 }
 
 Error AppHost::run(const std::vector<String> &p_args) {
